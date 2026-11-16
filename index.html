@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link rel="icon" type="image/png" href="my icon.png">
-    <title>Kartu Inventaris Ruangan 515</title>
+    <title>Kartu Inventaris Ruangan</title>
     <style>
       * { box-sizing: border-box; }
       body { margin: 0; background: #f3f5f8; color: #202938; font: 14px Arial, sans-serif; }
@@ -29,36 +29,37 @@
       table { border-collapse: collapse; width: 100%; font-size: 12px; }
       th, td { border: 1px solid #555; padding: 7px 8px; }
       th { text-align: center; background: #f0f2f5; }
+      /* Styling khusus baris nomor kolom */
+      thead tr.col-num th {
+        padding: 3px 6px;
+        font-size: 11px;
+        background: #e6e9ef;
+        font-weight: bold;
+      }
+      tfoot td { font-weight: bold; background: #f8fafc; }
       .foot { display: flex; justify-content: space-between; margin-top: 25px; color: #667085; font-size: 11px; }
-      
-      /* Format Tanda Tangan */
+
+      /* Format Tanda Tangan Basah */
       .signatures {
         display: flex;
         justify-content: space-between;
-        margin-top: 50px;
+        margin-top: 45px;
         page-break-inside: avoid;
-         /* Mencegah tanda tangan terpotong ke halaman baru */
       }
       .sig-block {
         text-align: center;
         width: 320px;
-        font-size: 14px;
+        font-size: 13px;
       }
       .sig-block p {
         margin: 4px 0;
       }
-      .sig-img {
-        height: 110px; /* Ukuran bisa disesuaikan */
-        object-fit: contain;
-        margin: -10px 0;
-        position: relative;
-        mix-blend-mode: multiply; /* Menghilangkan background putih pada gambar agar transparan/menyatu dengan kertas */
-        /* z-index: -1; DIHAPUS KARENA MEMBUAT GAMBAR TENGGELAM DI BALIK KERTAS */
+      .sig-space {
+        height: 75px;
       }
       .sig-name {
         font-weight: bold;
         text-decoration: underline;
-        margin-top: 5px !important;
       }
 
       .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 15px; }
@@ -75,17 +76,17 @@
         .heading, .toolbar { align-items: flex-start; flex-direction: column; }
         .paper { padding: 13px; }
         .identity div { grid-template-columns: 105px 10px 1fr; font-size: 12px; }
-        .signatures { flex-direction: column; align-items: center; gap: 40px; }
+        .signatures { flex-direction: column; align-items: center; gap: 35px; }
       }
       
       @media print {
         @page { 
           size: A4 landscape; 
-          margin: 0 15mm; /* Gunakan margin asli kertas agar batas atas dan bawah presisi */
+          margin: 10mm 15mm;
         }
         body { 
           background: white; 
-          padding: 0; /* Hapus padding yang membuat halaman mepet/terpotong */
+          padding: 0;
         }
         header, footer, .no-print { display: none !important; }
         main { margin: 0; padding: 0; }
@@ -93,6 +94,7 @@
         .tablewrap { overflow: visible; }
         table { font-size: 10px; }
         th, td { padding: 5px; }
+        thead tr.col-num th { padding: 2px 4px; font-size: 9px; }
         .signatures { margin-top: 30px; font-size: 12px; }
       }
     </style>
@@ -130,22 +132,24 @@
             <table>
               <thead id="thead"></thead>
               <tbody id="tbody"></tbody>
+              <tfoot id="tfoot"></tfoot>
             </table>
           </div>
-          
-          <!-- BAGIAN TANDA TANGAN -->
+
+          <!-- BAGIAN TANDA TANGAN BASAH -->
           <div class="signatures">
             <div class="sig-block">
-              <br><p>Mengetahui,</p>
+              <p>&nbsp;</p>
+              <p>Mengetahui,</p>
               <p>Kepala Satuan Polisi Pamong Praja<br>Kota Administrasi Jakarta Pusat</p>
-              <img src="ttd stempel kasat.png" class="sig-img" alt="TTD Kasat">
+              <div class="sig-space"></div>
               <p class="sig-name">Purnama Hasudungan</p>
               <p>NIP 197110041995031002</p>
             </div>
             <div class="sig-block">
               <p id="sig-date">Jakarta, ...</p>
               <p>Pengurus Barang Pembantu<br>Satuan Polisi Pamong Praja<br>Kota Administrasi Jakarta Pusat</p>
-              <img src="ttd herman.png" class="sig-img" alt="TTD Herman">
+              <div class="sig-space"></div>
               <p class="sig-name">Suherman</p>
               <p>NIP 197607102008011032</p>
             </div>
@@ -163,7 +167,7 @@
       (() => {
         const ID = "1Hlwl8OpjHvvpbRLVD5oksgIqvYuCEoyuLi2VxlyYITs";
         const GID = "1036653903";
-        const HEAD = ["NO", "KODE BARANG", "REGISTER", "JENIS BARANG", "SATUAN", "TGL OLEH", "BAHAN", "MERK", "TIPE", "NO PLAT", "HARGA"];
+        
         const room = new URLSearchParams(location.search).get("ruangan");
         const $ = (x) => document.getElementById(x);
         let data = [];
@@ -176,7 +180,7 @@
             url.searchParams.set("gid", GID);
             url.searchParams.set("range", "A4:U");
             url.searchParams.set("headers", "1");
-            url.searchParams.set("tq", "SELECT B,C,D,F,G,H,I,J,N,P,T WHERE T IS NOT NULL");
+            url.searchParams.set("tq", "SELECT B,C,D,H,I,J,L,M,N,P,T WHERE T IS NOT NULL");
             url.searchParams.set("tqx", "out:json;responseHandler:" + callback);
             
             let finished = false;
@@ -195,7 +199,10 @@
                 return;
               }
               const rows = response.table.rows.map((row) =>
-                row.c.map((cell) => (cell ? (cell.f ?? cell.v ?? "") : "")),
+                row.c.map((cell) => {
+                  if (!cell) return { v: "", f: "" };
+                  return { v: cell.v ?? "", f: cell.f ?? cell.v ?? "" };
+                })
               );
               resolve(rows);
             };
@@ -205,6 +212,28 @@
             script.src = url.toString();
             document.head.appendChild(script);
           });
+        }
+
+        function parsePrice(cellObj) {
+          if (typeof cellObj.v === "number" && !isNaN(cellObj.v)) {
+            return cellObj.v;
+          }
+          let str = String(cellObj.f || cellObj.v || "").trim();
+          if (!str) return 0;
+          str = str.replace(/[^0-9.,-]/g, "");
+          const lastComma = str.lastIndexOf(",");
+          const lastDot = str.lastIndexOf(".");
+          if (lastDot > lastComma) {
+            str = str.replace(/,/g, "");
+          } else if (lastComma > lastDot) {
+            str = str.replace(/\./g, "").replace(",", ".");
+          }
+          const num = parseFloat(str);
+          return isNaN(num) ? 0 : num;
+        }
+
+        function formatNumber(num) {
+          return num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
         
         function identity(r) {
@@ -229,39 +258,86 @@
         }
         
         function showKIR(r) {
-          let rows = data.filter((x) => String(x[10]).trim() === r);
+          let rows = data.filter((x) => String(x[10].f || x[10].v).trim() === r);
+          const isLuar = r.toLowerCase().includes("luar");
+
           $("generator").classList.add("hidden");
           $("kir").classList.remove("hidden");
           identity(r);
           
-          let h = document.createElement("tr");
-          HEAD.forEach((x) => {
+          // Penentuan Header Dinamis
+          const headers = isLuar
+            ? ["NO", "KODE BARANG", "REG", "NAMA BARANG", "BAHAN", "MEREK", "TIPE", "NO RANGKA", "NO MESIN", "NO POLISI", "TOTAL HARGA"]
+            : ["NO", "KODE BARANG", "REG", "NAMA BARANG", "BAHAN", "MEREK", "TIPE", "TOTAL HARGA"];
+
+          // Baris 1 Header: Nama Kolom
+          let trHeader = document.createElement("tr");
+          headers.forEach((x) => {
             let th = document.createElement("th");
             th.textContent = x;
-            h.append(th);
+            trHeader.append(th);
           });
-          $("thead").replaceChildren(h);
+
+          // Baris 2 Header: Nomor Urut Kolom (1, 2, 3, ...)
+          let trColNum = document.createElement("tr");
+          trColNum.className = "col-num";
+          headers.forEach((_, idx) => {
+            let thNum = document.createElement("th");
+            thNum.textContent = idx + 1;
+            trColNum.append(thNum);
+          });
+
+          $("thead").replaceChildren(trHeader, trColNum);
           $("tbody").replaceChildren();
+          $("tfoot").replaceChildren();
+
+          let grandTotal = 0;
           
           rows.forEach((x, index) => {
             let tr = document.createElement("tr");
+            
             let tdNo = document.createElement("td");
             tdNo.textContent = index + 1;
             tdNo.style.textAlign = "center";
             tr.append(tdNo);
+
+            const priceVal = parsePrice(x[9]);
+            grandTotal += priceVal;
+            const priceDisplay = x[9].f ? String(x[9].f) : formatNumber(priceVal);
             
-            x.slice(0, 10).forEach((v) => {
+            const cellValues = isLuar
+              ? [x[0].f, x[1].f, x[2].f, x[3].f, x[4].f, x[5].f, x[6].f, x[7].f, x[8].f, priceDisplay]
+              : [x[0].f, x[1].f, x[2].f, x[3].f, x[4].f, x[5].f, priceDisplay];
+
+            cellValues.forEach((v, colIdx) => {
               let td = document.createElement("td");
               td.textContent = v;
+              if (colIdx === cellValues.length - 1) {
+                td.style.textAlign = "right";
+              }
               tr.append(td);
             });
             $("tbody").append(tr);
           });
+
+          if (rows.length > 0) {
+            let trFoot = document.createElement("tr");
+            let tdLabel = document.createElement("td");
+            tdLabel.colSpan = headers.length - 1;
+            tdLabel.textContent = "TOTAL KESELURUHAN";
+            tdLabel.style.textAlign = "right";
+
+            let tdSum = document.createElement("td");
+            tdSum.textContent = formatNumber(grandTotal);
+            tdSum.style.textAlign = "right";
+
+            trFoot.append(tdLabel, tdSum);
+            $("tfoot").append(trFoot);
+          }
           
           $("total").textContent = rows.length ? `Total barang: ${rows.length} unit` : "Ruangan tidak ditemukan.";
           $("time").textContent = "Diakses: " + new Date().toLocaleString("id-ID");
-          
-          // SET TANGGAL OTOMATIS (Akhir Tahun dari Tahun Sekarang)
+
           const currentYear = new Date().getFullYear();
           $("sig-date").textContent = "Jakarta, 31 Desember " + currentYear;
 
@@ -286,7 +362,6 @@
           link.className = "url";
           link.textContent = u.href;
           
-          // Tombol Copy
           let b = document.createElement("button");
           b.className = "secondary";
           b.textContent = "Salin";
@@ -295,14 +370,12 @@
             catch (e) { link.textContent = u.href; }
           };
           
-          // Tombol Buka Tab Baru
           let openBtn = document.createElement("a");
           openBtn.className = "btn secondary";
           openBtn.textContent = "Buka";
           openBtn.href = u.href;
-          openBtn.target = "_blank"; // Atribut penting agar buka di tab baru
+          openBtn.target = "_blank";
           
-          // Bungkus kedua tombol agar sejajar
           let btnGroup = document.createElement("div");
           btnGroup.style.display = "flex";
           btnGroup.style.gap = "8px";
@@ -316,7 +389,7 @@
         function showQR() {
           $("kir").classList.add("hidden");
           $("generator").classList.remove("hidden");
-          let rooms = [...new Set(data.map((x) => String(x[10]).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id"));
+          let rooms = [...new Set(data.map((x) => String(x[10].f || x[10].v).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id"));
           let s = $("search").value.toLowerCase();
           let list = rooms.filter((x) => x.toLowerCase().includes(s));
           $("count").textContent = rooms.length + " ruangan";
