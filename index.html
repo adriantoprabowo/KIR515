@@ -3,7 +3,6 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <link rel="icon" type="image/png" href="my icon.png">
     <title>Kartu Inventaris Ruangan</title>
     <style>
       * { box-sizing: border-box; }
@@ -29,7 +28,6 @@
       table { border-collapse: collapse; width: 100%; font-size: 12px; }
       th, td { border: 1px solid #555; padding: 7px 8px; }
       th { text-align: center; background: #f0f2f5; }
-      /* Styling khusus baris nomor kolom */
       thead tr.col-num th {
         padding: 3px 6px;
         font-size: 11px;
@@ -38,6 +36,28 @@
       }
       tfoot td { font-weight: bold; background: #f8fafc; }
       .foot { display: flex; justify-content: space-between; margin-top: 25px; color: #667085; font-size: 11px; }
+
+      /* Tab Navigasi Ruangan */
+      .tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 18px;
+        border-bottom: 2px solid #d5dbe5;
+        padding-bottom: 10px;
+      }
+      .tab-btn {
+        background: white;
+        color: #17365d;
+        border: 1px solid #d5dbe5;
+        font-weight: bold;
+        padding: 9px 16px;
+        border-radius: 7px;
+      }
+      .tab-btn.active {
+        background: #17365d;
+        color: white;
+        border-color: #17365d;
+      }
 
       /* Format Tanda Tangan Basah */
       .signatures {
@@ -62,8 +82,28 @@
         text-decoration: underline;
       }
 
+      /* Kartu QR dengan Nomor Urut */
       .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 15px; }
-      .card { padding: 17px; text-align: center; display: flex; align-items: center; flex-direction: column; gap: 10px; }
+      .card { 
+        position: relative;
+        padding: 24px 17px 17px; 
+        text-align: center; 
+        display: flex; 
+        align-items: center; 
+        flex-direction: column; 
+        gap: 10px; 
+      }
+      .card-badge {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: #17365d;
+        color: white;
+        font-size: 11px;
+        font-weight: bold;
+        padding: 3px 8px;
+        border-radius: 5px;
+      }
       .card h3 { margin: 0; font-size: 15px; }
       .qr { min-height: 160px; display: grid; place-items: center; }
       .url { font-size: 10px; color: #667085; overflow-wrap: anywhere; }
@@ -112,6 +152,13 @@
           </div>
           <button id="reload" class="secondary">Muat ulang</button>
         </div>
+        
+        <!-- TAB DALAM RUANGAN & LUAR RUANGAN -->
+        <div class="tabs">
+          <button id="tab-dalam" class="tab-btn active">Dalam Ruangan (0)</button>
+          <button id="tab-luar" class="tab-btn">Luar Ruangan (0)</button>
+        </div>
+
         <div class="toolbar">
           <input id="search" placeholder="Cari ruangan..." /><span id="count" class="muted"></span>
         </div>
@@ -171,6 +218,7 @@
         const room = new URLSearchParams(location.search).get("ruangan");
         const $ = (x) => document.getElementById(x);
         let data = [];
+        let activeTab = "dalam"; // Default tab: "dalam" atau "luar"
         
         async function fetchData() {
           return new Promise((resolve, reject) => {
@@ -265,12 +313,10 @@
           $("kir").classList.remove("hidden");
           identity(r);
           
-          // Penentuan Header Dinamis
           const headers = isLuar
             ? ["NO", "KODE BARANG", "REG", "NAMA BARANG", "BAHAN", "MEREK", "TIPE", "NO RANGKA", "NO MESIN", "NO POLISI", "TOTAL HARGA"]
             : ["NO", "KODE BARANG", "REG", "NAMA BARANG", "BAHAN", "MEREK", "TIPE", "TOTAL HARGA"];
 
-          // Baris 1 Header: Nama Kolom
           let trHeader = document.createElement("tr");
           headers.forEach((x) => {
             let th = document.createElement("th");
@@ -278,7 +324,6 @@
             trHeader.append(th);
           });
 
-          // Baris 2 Header: Nomor Urut Kolom (1, 2, 3, ...)
           let trColNum = document.createElement("tr");
           trColNum.className = "col-num";
           headers.forEach((_, idx) => {
@@ -344,9 +389,14 @@
           document.title = "KIR - " + r;
         }
         
-        function qrCard(r) {
+        function qrCard(r, num) {
           let c = document.createElement("article");
           c.className = "card";
+          
+          // Badge Nomor Urut Kartu QR
+          let badge = document.createElement("span");
+          badge.className = "card-badge";
+          badge.textContent = "#" + num;
           
           let h = document.createElement("h3");
           h.textContent = r;
@@ -381,7 +431,7 @@
           btnGroup.style.gap = "8px";
           btnGroup.append(b, openBtn);
           
-          c.append(h, q, link, btnGroup);
+          c.append(badge, h, q, link, btnGroup);
           new QRCode(q, { text: u.href, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M });
           return c;
         }
@@ -389,13 +439,39 @@
         function showQR() {
           $("kir").classList.add("hidden");
           $("generator").classList.remove("hidden");
-          let rooms = [...new Set(data.map((x) => String(x[10].f || x[10].v).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id"));
+
+          // Pisahkan daftar ruangan menjadi Dalam Ruangan vs Luar Ruangan
+          let allRooms = [...new Set(data.map((x) => String(x[10].f || x[10].v).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id"));
+          let dalamRooms = allRooms.filter((r) => !r.toLowerCase().includes("luar"));
+          let luarRooms = allRooms.filter((r) => r.toLowerCase().includes("luar"));
+
+          // Update label jumlah pada masing-masing tab
+          $("tab-dalam").textContent = `Dalam Ruangan (${dalamRooms.length})`;
+          $("tab-luar").textContent = `Luar Ruangan (${luarRooms.length})`;
+
+          // Update status active tombol tab
+          $("tab-dalam").classList.toggle("active", activeTab === "dalam");
+          $("tab-luar").classList.toggle("active", activeTab === "luar");
+
+          // Pilih array ruangan berdasarkan tab aktif
+          let targetRooms = activeTab === "luar" ? luarRooms : dalamRooms;
+          
+          // Filter berdasarkan input pencarian
           let s = $("search").value.toLowerCase();
-          let list = rooms.filter((x) => x.toLowerCase().includes(s));
-          $("count").textContent = rooms.length + " ruangan";
+          let list = targetRooms.filter((x) => x.toLowerCase().includes(s));
+
+          $("count").textContent = `Menampilkan ${list.length} dari ${targetRooms.length} ruangan`;
           $("qr-list").replaceChildren();
-          list.forEach((r) => $("qr-list").append(qrCard(r)));
-          if (!list.length) $("qr-list").textContent = "Ruangan tidak ditemukan.";
+
+          list.forEach((r, idx) => {
+            // Nomor urut asli sesuai urutan di kategori tab tersebut
+            const originalNumber = targetRooms.indexOf(r) + 1;
+            $("qr-list").append(qrCard(r, originalNumber));
+          });
+
+          if (!list.length) {
+            $("qr-list").textContent = "Ruangan tidak ditemukan.";
+          }
         }
         
         async function load() {
@@ -412,6 +488,8 @@
           }
         }
         
+        $("tab-dalam").onclick = () => { activeTab = "dalam"; showQR(); };
+        $("tab-luar").onclick = () => { activeTab = "luar"; showQR(); };
         $("reload").onclick = load;
         $("search").oninput = showQR;
         $("print").onclick = () => window.print();
