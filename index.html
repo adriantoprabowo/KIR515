@@ -351,16 +351,16 @@
             <div class="sig-block">
               <p>&nbsp;</p>
               <p>Pengurus Barang Pembantu<br>Satuan Polisi Pamong Praja<br>Kota Administrasi Jakarta Pusat</p>
-              <img class="sig-image herman" src="./ttd%20herman.png" alt="Tanda tangan Suherman" />
-              <p class="sig-name">Suherman</p>
-              <p>NIP 197607102008011032</p>
+              <img id="sig-image-pengurus" class="sig-image herman" alt="Tanda tangan Pengurus Barang" />
+              <p id="sig-name-pengurus" class="sig-name"></p>
+              <p id="sig-nip-pengurus"></p>
             </div>
             <div class="sig-block">
               <p id="sig-date">Jakarta, ...</p>
               <p>Kepala Satuan Polisi Pamong Praja<br>Kota Administrasi Jakarta Pusat</p>
-              <img class="sig-image" src="./ttd%20stempel%20kasat.png" alt="Tanda tangan dan stempel Kepala Satuan" />
-              <p class="sig-name">Purnama Hasudungan</p>
-              <p>NIP 197110041995031002</p>
+              <img id="sig-image-kepala" class="sig-image" alt="Tanda tangan dan stempel Kepala Satuan" />
+              <p id="sig-name-kepala" class="sig-name"></p>
+              <p id="sig-nip-kepala"></p>
             </div>
           </div>
 
@@ -390,6 +390,102 @@
       (() => {
         const ID = "1Hlwl8OpjHvvpbRLVD5oksgIqvYuCEoyuLi2VxlyYITs";
         const GID = "1036653903";
+        const TTD_GID = "1442377814";
+
+        // Ambil data tanda tangan dari kolom C pada sheet TTD.
+        function fetchTTDData() {
+          return new Promise((resolve, reject) => {
+            const callback = "__ttdCallback_" + Date.now();
+            const script = document.createElement("script");
+            const url = new URL(`https://docs.google.com/spreadsheets/d/${ID}/gviz/tq`);
+            url.searchParams.set("gid", TTD_GID);
+            // Ambil A:C, bukan hanya C:C. Kolom A berisi label di setiap
+            // baris data sehingga baris kosong pada kolom C tidak terhapus oleh GViz.
+            url.searchParams.set("range", "A1:C9");
+            url.searchParams.set("headers", "0");
+            url.searchParams.set("tqx", "out:json;responseHandler:" + callback);
+            let finished = false;
+            const timer = setTimeout(() => {
+              cleanup(); reject(new Error("Waktu pengambilan data tanda tangan habis."));
+            }, 20000);
+            function cleanup() {
+              if (finished) return;
+              finished = true;
+              clearTimeout(timer);
+              delete window[callback];
+              script.remove();
+            }
+            window[callback] = (response) => {
+              cleanup();
+              if (!response || response.status !== "ok") {
+                reject(new Error("Data sheet TTD tidak dapat dibaca.")); return;
+              }
+              // Ambil kolom C (indeks 2). Karena range dimulai dari A,
+              // posisi array tetap sesuai nomor baris spreadsheet.
+              const values = response.table.rows.map(row => {
+                const cell = row.c && row.c[2];
+                return cell ? String(cell.f ?? cell.v ?? "").trim() : "";
+              });
+              resolve(values);
+            };
+            script.onerror = () => { cleanup(); reject(new Error("Gagal mengakses sheet TTD.")); };
+            script.src = url.toString();
+            document.head.appendChild(script);
+          });
+        }
+
+        function driveImageUrl(value) {
+          const raw = String(value || "").trim();
+          if (!raw) return "";
+          // Mendukung link Drive /file/d/ID/view, open?id=ID, dan uc?id=ID.
+          const fileId = raw.match(/drive\.google\.com\/file\/d\/([^/?]+)/i)?.[1]
+            || raw.match(/[?&]id=([^&]+)/i)?.[1];
+          // Endpoint thumbnail lebih konsisten untuk ditampilkan sebagai <img>.
+          return fileId
+            ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1200`
+            : raw;
+        }
+
+        function setSignatureImage(elementId, value) {
+          const img = $(elementId);
+          const raw = String(value || "").trim();
+          if (!raw) {
+            img.removeAttribute("src");
+            img.style.display = "none";
+            return;
+          }
+          img.style.display = "block";
+          img.onerror = () => {
+            // Fallback kedua untuk file Drive yang tidak dilayani endpoint thumbnail.
+            const id = raw.match(/drive\.google\.com\/file\/d\/([^/?]+)/i)?.[1]
+              || raw.match(/[?&]id=([^&]+)/i)?.[1];
+            if (id && !img.dataset.fallbackTried) {
+              img.dataset.fallbackTried = "1";
+              img.src = `https://drive.google.com/uc?export=view&id=${encodeURIComponent(id)}`;
+            } else {
+              img.style.display = "none";
+              console.warn("Gambar tanda tangan tidak dapat dimuat. Periksa akses publik file Drive:", raw);
+            }
+          };
+          delete img.dataset.fallbackTried;
+          img.src = driveImageUrl(raw);
+        }
+
+        async function loadSignatures() {
+          const v = await fetchTTDData();
+          const get = (row) => v[row - 1] || "";
+
+          // Pemetaan mengikuti nomor baris pada sheet TTD, kolom C.
+          $("sig-name-pengurus").textContent = get(1);
+          $("sig-nip-pengurus").textContent = get(2) ? "NIP " + get(2) : "";
+          setSignatureImage("sig-image-pengurus", get(3));
+
+          $("sig-name-kepala").textContent = get(4);
+          $("sig-nip-kepala").textContent = get(5) ? "NIP " + get(5) : "";
+          setSignatureImage("sig-image-kepala", get(6));
+
+          $("sig-date").textContent = get(7) || "Jakarta, ...";
+        }
         
         const room = new URLSearchParams(location.search).get("ruangan");
         const $ = (x) => document.getElementById(x);
@@ -558,9 +654,6 @@
           
           $("total").textContent = rows.length ? `Total barang: ${rows.length} unit` : "Ruangan tidak ditemukan.";
           $("time").textContent = "Diakses: " + new Date().toLocaleString("id-ID");
-
-          const currentYear = new Date().getFullYear();
-          $("sig-date").textContent = "Jakarta, 31 Desember " + currentYear;
 
           document.title = "KIR - " + r;
         }
@@ -751,6 +844,7 @@
             $("status").classList.add("hidden");
             if (room) showKIR(room);
             else showQR();
+            loadSignatures().catch((err) => console.warn("Tanda tangan:", err));
           } catch (e) {
             $("status").textContent = e.message + " Atur akses spreadsheet menjadi dapat dilihat publik.";
             $("status").classList.add("error");
