@@ -124,6 +124,27 @@
       .hidden { display: none !important; }
       footer { text-align: center; padding: 18px; color: #667085; font-size: 11px; }
 
+      /* Dialog pemilihan QR sebelum dicetak */
+      .qr-picker-backdrop {
+        position: fixed; inset: 0; z-index: 1000; padding: 20px;
+        background: rgba(15, 23, 42, .55); display: grid; place-items: center;
+      }
+      .qr-picker {
+        width: min(560px, 100%); max-height: min(80vh, 720px);
+        background: #fff; border-radius: 10px; padding: 20px;
+        display: flex; flex-direction: column; gap: 14px;
+        box-shadow: 0 15px 45px rgba(0,0,0,.22);
+      }
+      .qr-picker h2 { margin: 0; font-size: 19px; }
+      .qr-picker-list {
+        overflow: auto; border: 1px solid #d5dbe5; border-radius: 7px;
+        padding: 8px 12px; display: grid; gap: 2px;
+      }
+      .qr-picker-item { display: flex; align-items: center; gap: 9px; padding: 7px 0; }
+      .qr-picker-item input { min-width: 0; }
+      .qr-picker-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+      .qr-picker-actions button { margin: 0; }
+
       /* Lembar cetak QR A4: 3 kolom x 4 baris = 12 label/halaman */
       #qr-print-sheet { display: none; }
       .qr-print-page {
@@ -262,7 +283,6 @@
         body.print-qr .qr-print-page { width: 194mm; height: 281mm; min-height: 281mm; }
         body.print-qr .qr-label { border: 1px dashed #555; }
       }
-
       .brand {
         display: flex;
         align-items: center;
@@ -351,6 +371,19 @@
       </section>
     </main>
     <section id="qr-print-sheet" aria-label="Lembar cetak QR ruangan"></section>
+    <div id="qr-picker-backdrop" class="qr-picker-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qr-picker-title">
+      <div class="qr-picker">
+        <h2 id="qr-picker-title">Pilih QR untuk dicetak</h2>
+        <div class="muted" id="qr-picker-info"></div>
+        <label class="qr-picker-item"><input type="checkbox" id="qr-select-all" checked> Pilih semua QR</label>
+        <div id="qr-picker-list" class="qr-picker-list"></div>
+        <div class="qr-picker-actions">
+          <button type="button" id="qr-picker-cancel" class="secondary">Batal</button>
+          <button type="button" id="qr-picker-selected">Cetak QR terpilih</button>
+          <button type="button" id="qr-picker-all">Cetak semua</button>
+        </div>
+      </div>
+    </div>
     <footer>KIR Digital · Google Spreadsheet</footer>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script>
@@ -617,19 +650,46 @@
           }
         }
         
-        function printQRLabels() {
+        function getActiveCategoryRooms() {
           const allRooms = [...new Set(data
             .map((x) => String(x[10].f || x[10].v || "").trim())
             .filter(Boolean))].sort((a, b) => a.localeCompare(b, "id"));
-          const rooms = activeTab === "luar"
+          return activeTab === "luar"
             ? allRooms.filter((r) => r.toLowerCase().includes("luar"))
             : allRooms.filter((r) => !r.toLowerCase().includes("luar"));
+        }
 
+        function openQRPicker() {
+          const rooms = getActiveCategoryRooms();
           if (!rooms.length) {
             alert("Tidak ada ruangan pada kategori ini.");
             return;
           }
+          const list = $("qr-picker-list");
+          list.replaceChildren();
+          rooms.forEach((name) => {
+            const label = document.createElement("label");
+            label.className = "qr-picker-item";
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.className = "qr-room-choice";
+            checkbox.value = name;
+            checkbox.checked = true;
+            const text = document.createElement("span");
+            text.textContent = name;
+            label.append(checkbox, text);
+            list.append(label);
+          });
+          $("qr-picker-info").textContent = `${rooms.length} QR pada kategori ${activeTab === "luar" ? "Luar Ruangan" : "Dalam Ruangan"}. Centang QR yang ingin dicetak.`;
+          $("qr-select-all").checked = true;
+          $("qr-picker-backdrop").classList.remove("hidden");
+        }
 
+        function printQRLabels(rooms) {
+          if (!rooms.length) {
+            alert("Pilih minimal satu QR untuk dicetak.");
+            return;
+          }
           const sheet = $("qr-print-sheet");
           sheet.replaceChildren();
 
@@ -640,22 +700,17 @@
             rooms.slice(i, i + 12).forEach((name) => {
               const label = document.createElement("div");
               label.className = "qr-label";
-
               const code = document.createElement("div");
               code.className = "qr-label-code";
-
               const url = new URL(location.href);
               url.search = "";
               url.searchParams.set("ruangan", name);
-
               const title = document.createElement("div");
               title.className = "qr-label-name";
               title.textContent = name;
-
               const note = document.createElement("div");
               note.className = "qr-print-note";
               note.textContent = "SCAN UNTUK MELIHAT KIR RUANGAN";
-
               label.append(code, title, note);
               page.append(label);
               new QRCode(code, {
@@ -664,7 +719,6 @@
               });
             });
 
-            // Isi slot kosong agar susunan halaman terakhir tetap konsisten.
             while (page.children.length < 12) {
               const blank = document.createElement("div");
               blank.className = "qr-label";
@@ -674,6 +728,7 @@
             sheet.append(page);
           }
 
+          $("qr-picker-backdrop").classList.add("hidden");
           document.body.classList.add("print-qr");
           const pageStyle = document.createElement("style");
           pageStyle.id = "qr-print-page-rule";
@@ -707,7 +762,23 @@
         $("reload").onclick = load;
         $("search").oninput = showQR;
         $("print").onclick = () => window.print();
-        $("print-qr").onclick = printQRLabels;
+        $("print-qr").onclick = openQRPicker;
+        $("qr-picker-cancel").onclick = () => $("qr-picker-backdrop").classList.add("hidden");
+        $("qr-select-all").onchange = (e) => {
+          document.querySelectorAll(".qr-room-choice").forEach((checkbox) => { checkbox.checked = e.target.checked; });
+        };
+        $("qr-picker-list").onchange = () => {
+          const choices = [...document.querySelectorAll(".qr-room-choice")];
+          $("qr-select-all").checked = choices.length > 0 && choices.every((checkbox) => checkbox.checked);
+        };
+        $("qr-picker-selected").onclick = () => {
+          const selected = [...document.querySelectorAll(".qr-room-choice:checked")].map((checkbox) => checkbox.value);
+          printQRLabels(selected);
+        };
+        $("qr-picker-all").onclick = () => printQRLabels(getActiveCategoryRooms());
+        $("qr-picker-backdrop").onclick = (e) => {
+          if (e.target === $("qr-picker-backdrop")) $("qr-picker-backdrop").classList.add("hidden");
+        };
         
         load();
         setInterval(load, 300000);
