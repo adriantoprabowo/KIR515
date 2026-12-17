@@ -816,7 +816,9 @@
               // Tampilkan URL lengkap agar alamat KIR bisa diketik dari browser.
               const urlText = document.createElement("div");
               urlText.className = "qr-print-url";
-              urlText.textContent = url.href;
+              // Tampilan cetak dibuat lebih mudah diketik: decode karakter URL
+              // yang aman dibaca, sementara QR Code tetap memakai url.href asli.
+              urlText.textContent = decodeURI(url.href);
 
               label.append(code, title, note, urlText);
               page.append(label);
