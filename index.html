@@ -169,6 +169,14 @@
         line-height: 1.2; overflow-wrap: anywhere;
       }
       .qr-print-note { font-size: 8pt; margin-top: 1.5mm; color: #444; }
+      .qr-print-url {
+        font-size: 6.5pt;
+        line-height: 1.2;
+        margin-top: 1mm;
+        color: #333;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
       
       @media (max-width: 650px) {
       .heading, .toolbar {
@@ -804,7 +812,13 @@
               const note = document.createElement("div");
               note.className = "qr-print-note";
               note.textContent = "SCAN UNTUK MELIHAT KIR RUANGAN";
-              label.append(code, title, note);
+
+              // Tampilkan URL lengkap agar alamat KIR bisa diketik dari browser.
+              const urlText = document.createElement("div");
+              urlText.className = "qr-print-url";
+              urlText.textContent = url.href;
+
+              label.append(code, title, note, urlText);
               page.append(label);
               new QRCode(code, {
                 text: url.href, width: 280, height: 280,
